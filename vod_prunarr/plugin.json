@@ -1,0 +1,477 @@
+{
+  "name": "VOD Prunarr",
+  "version": "1.8.2",
+  "manifest_version": 1,
+  "description": "Remove unwanted VOD movies and series by rule, along with their .strm files, so media servers like Jellyfin stay fast.",
+  "author": "kristopherkick",
+  "license": "MIT",
+  "repo_url": "https://github.com/kristopherkick/vod-prunarr",
+  "help_url": "https://github.com/kristopherkick/vod-prunarr#readme",
+  "min_dispatcharr_version": "v0.34.0",
+  "capabilities": [
+    "background_tasks",
+    "filesystem_write",
+    "outbound_network"
+  ],
+  "fields": [
+    {
+      "id": "_about",
+      "label": "About",
+      "type": "info",
+      "description": "1. Set rules and Save. 2. Run Preview. 3. Turn Dry run off. 4. Run Apply within 2 hours. 5. Apply Schedule. Removed titles come back after a provider refresh, hence the schedule."
+    },
+    {
+      "id": "sec_check",
+      "label": "Check a title",
+      "type": "section",
+      "collapsed": false
+    },
+    {
+      "id": "check_title",
+      "label": "Title to check",
+      "type": "string",
+      "default": "",
+      "help_text": "Type part of a title, Save, then run Check a title.",
+      "section": "sec_check"
+    },
+    {
+      "id": "sec_series",
+      "label": "TV Shows",
+      "type": "section",
+      "collapsed": false
+    },
+    {
+      "id": "series_exclude_name_patterns",
+      "label": "TV: exclude name patterns",
+      "type": "text",
+      "default": "",
+      "help_text": "One plain text or regex per line, case-insensitive. Add a year to pick one remake: Dark Shadows (1966)",
+      "section": "sec_series"
+    },
+    {
+      "id": "series_never_prune",
+      "label": "TV: never prune",
+      "type": "text",
+      "default": "",
+      "help_text": "Same matching. Overrides every TV rule.",
+      "section": "sec_series"
+    },
+    {
+      "id": "series_keep_min_rating",
+      "label": "TV: always keep if rated at least (0 = off)",
+      "type": "number",
+      "default": 0,
+      "section": "sec_series",
+      "help_text": "Out of 10, using the rating in Dispatcharr. Overrides every rule except exclude name patterns."
+    },
+    {
+      "id": "max_episodes_per_series",
+      "label": "Max episodes per series (0 = off)",
+      "type": "number",
+      "default": 0,
+      "section": "sec_series",
+      "help_text": "TV shows above this many episodes are removed."
+    },
+    {
+      "id": "series_min_year",
+      "label": "TV: minimum year (0 = off)",
+      "type": "number",
+      "default": 0,
+      "help_text": "Titles with no known year are kept.",
+      "section": "sec_series"
+    },
+    {
+      "id": "series_min_rating",
+      "label": "TV: minimum rating (0 = off)",
+      "type": "number",
+      "default": 0,
+      "help_text": "Titles with no rating, or rating 0, are kept.",
+      "section": "sec_series"
+    },
+    {
+      "id": "series_exclude_genres",
+      "label": "TV: exclude genres",
+      "type": "text",
+      "default": "",
+      "help_text": "Comma or newline separated.",
+      "section": "sec_series"
+    },
+    {
+      "id": "series_exclude_categories",
+      "label": "Exclude categories",
+      "type": "text",
+      "default": "",
+      "help_text": "One name or regex per line, matched against provider category names. Removes shows only if every category they are listed in matches. Preview writes categories.csv with the names.",
+      "section": "sec_series"
+    },
+    {
+      "id": "series_exclude_languages",
+      "label": "Exclude languages",
+      "type": "string",
+      "default": "",
+      "help_text": "Comma-separated codes, e.g. fr, de. Uses the language Dispatcharr assigned from the category; untagged titles are kept.",
+      "section": "sec_series"
+    },
+    {
+      "id": "sec_movies",
+      "label": "Movies",
+      "type": "section",
+      "collapsed": false
+    },
+    {
+      "id": "movies_exclude_name_patterns",
+      "label": "Movies: exclude name patterns",
+      "type": "text",
+      "default": "",
+      "help_text": "One plain text or regex per line, case-insensitive. Add a year to pick one remake: The Thing (1982)",
+      "section": "sec_movies"
+    },
+    {
+      "id": "movies_never_prune",
+      "label": "Movies: never prune",
+      "type": "text",
+      "default": "",
+      "help_text": "Same matching. Overrides every Movies rule.",
+      "section": "sec_movies"
+    },
+    {
+      "id": "movies_keep_min_rating",
+      "label": "Movies: always keep if rated at least (0 = off)",
+      "type": "number",
+      "default": 0,
+      "section": "sec_movies",
+      "help_text": "Out of 10, using the rating in Dispatcharr. Overrides every rule except exclude name patterns. 7 keeps most classics."
+    },
+    {
+      "id": "movies_min_year",
+      "label": "Movies: minimum year (0 = off)",
+      "type": "number",
+      "default": 0,
+      "help_text": "Titles with no known year are kept.",
+      "section": "sec_movies"
+    },
+    {
+      "id": "movies_min_rating",
+      "label": "Movies: minimum rating (0 = off)",
+      "type": "number",
+      "default": 0,
+      "help_text": "Titles with no rating, or rating 0, are kept.",
+      "section": "sec_movies"
+    },
+    {
+      "id": "movies_exclude_genres",
+      "label": "Movies: exclude genres",
+      "type": "text",
+      "default": "",
+      "help_text": "Comma or newline separated.",
+      "section": "sec_movies"
+    },
+    {
+      "id": "movies_exclude_categories",
+      "label": "Exclude categories",
+      "type": "text",
+      "default": "",
+      "help_text": "One name or regex per line, matched against provider category names. Removes movies only if every category they are listed in matches. Preview writes categories.csv with the names.",
+      "section": "sec_movies"
+    },
+    {
+      "id": "movies_exclude_languages",
+      "label": "Exclude languages",
+      "type": "string",
+      "default": "",
+      "help_text": "Comma-separated codes, e.g. fr, de. Uses the language Dispatcharr assigned from the category; untagged titles are kept.",
+      "section": "sec_movies"
+    },
+    {
+      "id": "sec_jellyfin",
+      "label": "Jellyfin protection",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "jellyfin_protect",
+      "label": "Keep watched and favorite titles",
+      "type": "boolean",
+      "default": false,
+      "help_text": "Keeps anything any Jellyfin user has played, started or favorited. If Jellyfin cannot be read, nothing is removed.",
+      "section": "sec_jellyfin"
+    },
+    {
+      "id": "jellyfin_url",
+      "label": "Jellyfin URL",
+      "type": "string",
+      "default": "",
+      "help_text": "As seen from Dispatcharr, e.g. http://192.168.1.10:8096",
+      "section": "sec_jellyfin"
+    },
+    {
+      "id": "jellyfin_api_key",
+      "label": "Jellyfin API key",
+      "type": "string",
+      "default": "",
+      "help_text": "Jellyfin Dashboard > API Keys. Stored in Dispatcharr's plugin settings.",
+      "section": "sec_jellyfin",
+      "input_type": "password"
+    },
+    {
+      "id": "sec_ombi",
+      "label": "Ombi requests",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "ombi_protect",
+      "label": "Keep titles approved in Ombi",
+      "type": "boolean",
+      "default": false,
+      "help_text": "Approved movie and TV requests override every rule, including the exclude lists. Pending and denied requests do not. If Ombi cannot be read, nothing is removed.",
+      "section": "sec_ombi"
+    },
+    {
+      "id": "ombi_url",
+      "label": "Ombi URL",
+      "type": "string",
+      "default": "",
+      "help_text": "As seen from Dispatcharr, e.g. http://192.168.1.10:3579. Include the base path if you use one.",
+      "section": "sec_ombi"
+    },
+    {
+      "id": "ombi_api_key",
+      "label": "Ombi API key",
+      "type": "string",
+      "default": "",
+      "help_text": "Ombi > Settings > Configuration > General. Stored in Dispatcharr's plugin settings.",
+      "section": "sec_ombi",
+      "input_type": "password"
+    },
+    {
+      "id": "sec_general",
+      "label": "General",
+      "type": "section",
+      "collapsed": false
+    },
+    {
+      "id": "apply_to",
+      "label": "Apply to",
+      "type": "select",
+      "default": "both",
+      "options": [
+        {
+          "value": "movies",
+          "label": "Movies"
+        },
+        {
+          "value": "series",
+          "label": "Series"
+        },
+        {
+          "value": "both",
+          "label": "Both"
+        }
+      ],
+      "section": "sec_general"
+    },
+    {
+      "id": "dry_run_default",
+      "label": "Dry run",
+      "type": "boolean",
+      "default": true,
+      "help_text": "While on, Apply (manual or scheduled) only reports.",
+      "section": "sec_general"
+    },
+    {
+      "id": "movies_root",
+      "label": "Movies root",
+      "type": "string",
+      "default": "",
+      "help_text": "Blank = use vod2mlib's setting.",
+      "section": "sec_general"
+    },
+    {
+      "id": "series_root",
+      "label": "Series root",
+      "type": "string",
+      "default": "",
+      "help_text": "Blank = use vod2mlib's setting.",
+      "section": "sec_general"
+    },
+    {
+      "id": "trash_retention_days",
+      "label": "Keep removed stubs (days)",
+      "type": "number",
+      "default": 14,
+      "help_text": "0 deletes stubs immediately.",
+      "section": "sec_general"
+    },
+    {
+      "id": "stub_search",
+      "label": "How to find stub files",
+      "type": "select",
+      "default": "fast",
+      "section": "sec_general",
+      "help_text": "Fast opens only folders named like a title being removed. Full opens every stub file: use it once if folders were renamed; it can take hours.",
+      "options": [
+        {
+          "value": "fast",
+          "label": "Fast: folders matched by name"
+        },
+        {
+          "value": "full",
+          "label": "Full: read every stub file"
+        }
+      ]
+    },
+    {
+      "id": "trash_dir",
+      "label": "Trash folder",
+      "type": "string",
+      "default": "",
+      "help_text": "Blank = .vod-prunarr-trash beside each root. Keep it outside your media libraries.",
+      "section": "sec_general"
+    },
+    {
+      "id": "report_dir",
+      "label": "Report folder",
+      "type": "string",
+      "default": "",
+      "help_text": "Blank = vod-prunarr-reports beside the Movies root.",
+      "section": "sec_general"
+    },
+    {
+      "id": "safety_margin_percent",
+      "label": "Safety brake for scheduled runs (%)",
+      "type": "number",
+      "default": 25,
+      "help_text": "An automatic run stops if it would remove more titles you have never removed before than this share of all titles removed so far (at least 50 are allowed). 0 = off.",
+      "section": "sec_general"
+    },
+    {
+      "id": "sec_notify",
+      "label": "Notifications",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "notify_mode",
+      "label": "Send run summaries",
+      "type": "select",
+      "default": "off",
+      "help_text": "Needs the Newsflasharr plugin, which delivers to Discord, ntfy, email and more. Covers Apply runs, refusals and failures.",
+      "section": "sec_notify",
+      "options": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "scheduled",
+          "label": "Scheduled runs only"
+        },
+        {
+          "value": "all",
+          "label": "Every Apply"
+        }
+      ]
+    },
+    {
+      "id": "sec_schedule",
+      "label": "Schedule",
+      "type": "section",
+      "collapsed": false
+    },
+    {
+      "id": "schedule_cron",
+      "label": "Schedule (cron)",
+      "type": "string",
+      "default": "30 0 * * *",
+      "section": "sec_schedule"
+    },
+    {
+      "id": "schedule_timezone",
+      "label": "Schedule timezone",
+      "type": "string",
+      "default": "America/New_York",
+      "section": "sec_schedule"
+    },
+    {
+      "id": "schedule_cutoff",
+      "label": "Scheduled run cutoff",
+      "type": "string",
+      "default": "00:55",
+      "section": "sec_schedule",
+      "help_text": "24-hour time in the timezone above. A scheduled run stops safely at this time so it cannot overlap vod2mlib. Blank = no cutoff."
+    },
+    {
+      "id": "run_after_refresh",
+      "label": "Run after provider refresh",
+      "type": "boolean",
+      "default": false,
+      "section": "sec_schedule",
+      "help_text": "Waits for movies and shows to finish loading, then removes titles the refresh brought back. Same checks as scheduled runs. Keep the schedule as a backup."
+    }
+  ],
+  "actions": [
+    {
+      "id": "status",
+      "label": "Progress",
+      "button_label": "Progress",
+      "description": "What is running and how long is left, or how the last run went."
+    },
+    {
+      "id": "stop",
+      "label": "Stop",
+      "button_label": "Stop",
+      "description": "Safely stop the run in progress. Work already done is kept."
+    },
+    {
+      "id": "preview",
+      "label": "Preview",
+      "description": "Read-only report of what would be removed.",
+      "async": true,
+      "button_label": "Preview"
+    },
+    {
+      "id": "check",
+      "label": "Check a title",
+      "button_label": "Check",
+      "description": "Would the titles matching 'Title to check' be kept or removed, and why?"
+    },
+    {
+      "id": "apply",
+      "label": "Apply",
+      "description": "Remove matching titles and retire their stubs.",
+      "async": true,
+      "button_label": "Apply",
+      "button_color": "red",
+      "confirm": {
+        "required": true,
+        "title": "Remove the previewed titles?",
+        "message": "Check the title count from your last Preview. With Dry run off, this removes those titles from the VOD catalog and moves their stubs to the trash."
+      }
+    },
+    {
+      "id": "after_refresh",
+      "label": "After provider refresh",
+      "button_label": "Status",
+      "events": [
+        "m3u_refresh"
+      ],
+      "description": "Runs by itself after a provider refresh, if turned on under Schedule."
+    },
+    {
+      "id": "schedule_status",
+      "label": "Schedule status",
+      "button_label": "Status"
+    },
+    {
+      "id": "apply_schedule",
+      "label": "Apply schedule",
+      "button_label": "Schedule"
+    },
+    {
+      "id": "remove_schedule",
+      "label": "Remove schedule",
+      "button_label": "Unschedule"
+    }
+  ]
+}
