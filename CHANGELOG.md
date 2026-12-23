@@ -2,6 +2,12 @@
 
 Versions follow [semantic versioning](https://semver.org/).
 
+## 1.8.3
+
+- Private data always stays in the folder Dispatcharr assigns to the plugin. Data from an install under the other
+  folder name is copied there once; before, the plugin kept using the other folder.
+- Scheduled runs also use the assigned folder, even if the schedule was made before a reinstall.
+
 ## 1.8.2
 
 First public release.

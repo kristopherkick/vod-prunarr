@@ -226,18 +226,41 @@ def _plugin_key():
     return os.path.basename(os.path.dirname(os.path.abspath(__file__))).replace(" ", "_").lower()
 
 
-def _use_data_dir(data_dir):
-    """Keep using existing data when the folder name changes.
+def _assigned_data_dir(cfg):
+    """The data folder Dispatcharr assigns to this plugin, for scheduled runs, which get no context."""
+    plugins = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(plugins, "_data", cfg.slug or cfg.key)
 
-    A ZIP import stores data in _data/vod_prunarr, an install from the plugin directory in
-    _data/vod-prunarr. Without this, switching would forget what was approved and removed.
+
+def _copy_earlier_data(data_dir, logger):
+    """Copy data once from an earlier install that had another folder name.
+
+    A ZIP import is assigned _data/vod_prunarr, an install from the plugin directory
+    _data/vod-prunarr. Only a folder that was never used is filled. The earlier one is
+    left as it is and never read again. Without this, switching would forget what was
+    approved and removed.
     """
     parent, name = os.path.split(os.path.abspath(data_dir))
-    if name in DATA_DIR_NAMES and not os.path.exists(os.path.join(data_dir, "state.json")):
-        for other in DATA_DIR_NAMES:
-            if other != name and os.path.exists(os.path.join(parent, other, "state.json")):
-                return os.path.join(parent, other)
-    return data_dir
+    if name not in DATA_DIR_NAMES or any(
+            os.path.exists(os.path.join(data_dir, used)) for used in ("state.json", "run.lock")):
+        return
+    for other in DATA_DIR_NAMES:
+        source = os.path.join(parent, other)
+        if other == name or not os.path.isfile(os.path.join(source, "state.json")):
+            continue
+        try:
+            os.makedirs(data_dir, exist_ok=True)
+            if os.path.isdir(os.path.join(source, "runs")):
+                shutil.copytree(os.path.join(source, "runs"), os.path.join(data_dir, "runs"), dirs_exist_ok=True)
+            # state.json goes last: it marks the copy as complete.
+            for item in ("retired.json", "state.json"):
+                if os.path.isfile(os.path.join(source, item)):
+                    target = os.path.join(data_dir, item)
+                    shutil.copyfile(os.path.join(source, item), target + ".tmp")
+                    os.replace(target + ".tmp", target)
+        except OSError as exc:
+            raise PrunarrError(f"Cannot copy earlier data from {source}: {exc}. Nothing was changed.")
+        logger.info("Copied earlier data from %s to %s", source, data_dir)
 
 
 def _state_path(data_dir):
@@ -1105,7 +1128,7 @@ def _wait_for_vod_load(logger):
 
 class Plugin:
     name = "VOD Prunarr"
-    version = "1.8.2"
+    version = "1.8.3"
     description = ("Remove unwanted VOD movies and series by rule, along with their .strm files, "
                    "so media servers like Jellyfin stay fast.")
 
@@ -1403,11 +1426,11 @@ class Plugin:
         logger = context.get("logger") or logging.getLogger("apps.plugins.loader")
         settings = self._with_defaults(context.get("settings") or {})
         data_dir = context.get("data_dir") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "_data")
-        data_dir = _use_data_dir(data_dir)
         progress = context.get("report_progress") or (lambda *a, **k: None)
         logger.info("VOD Prunarr v%s: %s", self.version, action)
         try:
             os.makedirs(data_dir, exist_ok=True)
+            _copy_earlier_data(data_dir, logger)
             if action == "after_refresh":
                 return self._after_refresh(settings, params or {}, data_dir, logger, progress)
             if action == "stop":
@@ -1745,16 +1768,18 @@ def _schedule_logger():
     return logger
 
 
-def _scheduled_prune(data_dir):
+def _scheduled_prune():
     from apps.plugins.models import PluginConfig
     logger = _schedule_logger()
-    data_dir = _use_data_dir(data_dir)
     cfg = PluginConfig.objects.filter(key=_plugin_key()).first()
     if not cfg or not cfg.enabled:
         logger.info("Plugin is disabled; scheduled run skipped.")
         return {"status": "ok", "message": "disabled"}
     plugin = Plugin()
+    data_dir = _assigned_data_dir(cfg)
     try:
+        os.makedirs(data_dir, exist_ok=True)
+        _copy_earlier_data(data_dir, logger)
         return plugin._apply(plugin._with_defaults(cfg.settings or {}), data_dir, logger,
                              lambda *a, **k: None, scheduled=True)
     except PrunarrError as exc:
@@ -1769,5 +1794,7 @@ except ImportError:  # outside Dispatcharr (tests)
 
 if shared_task:
     @shared_task(name=SCHEDULED_TASK_CELERY_NAME)
-    def scheduled_prune(data_dir):
-        return _scheduled_prune(data_dir)
+    def scheduled_prune(data_dir=None):
+        # Schedules store the folder that was assigned when they were made. It can be out of
+        # date after a reinstall, so it is not used.
+        return _scheduled_prune()

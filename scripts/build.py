@@ -2,7 +2,7 @@
 
 python scripts/build.py           check and build
 python scripts/build.py --sync    first copy version, fields and actions from plugin.py to plugin.json
-python scripts/build.py --tag v1.8.2    also require the version to match a release tag
+python scripts/build.py --tag v1.8.3    also require the version to match a release tag
 """
 import argparse
 import importlib

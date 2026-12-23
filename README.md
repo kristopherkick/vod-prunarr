@@ -156,7 +156,7 @@ update `plugin.json`. The tests run against checkouts of Dispatcharr and vod2mli
 [`tests/run_tests.py`](tests/run_tests.py).
 
 To release, update the version in `plugin.py`, run the sync, add a changelog entry, then push a tag such as
-`v1.8.2`. GitHub Actions tests it, builds the ZIP and creates the release.
+`v1.8.3`. GitHub Actions tests it, builds the ZIP and creates the release.
 
 ## License
 

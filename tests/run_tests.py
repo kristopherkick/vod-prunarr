@@ -67,6 +67,7 @@ check(run("apply",dry_run_default=False,movies_min_year=1999)["status"]=="error"
 from datetime import datetime as _DT, timedelta as _TD
 from zoneinfo import ZoneInfo as _ZI
 _real_cutoff_time=P._cutoff_time
+_real_assigned=P._assigned_data_dir; P._assigned_data_dir=lambda cfg: data
 def _cutoff_from_1230(settings, now=None, refresh=False):
     if now is None:
         now=_DT.now(_ZI("America/New_York")).replace(hour=0,minute=30,second=0,microsecond=0)+_TD(days=1)
@@ -93,9 +94,9 @@ r=run("preview"); check(r["titles"]==0,"idempotent")
 # scheduled
 key="vod_prunarr"; c=PluginConfig.objects.create(key=key,settings={**S,"dry_run_default":False})
 series("Dark Shadows again",0)
-check(P._scheduled_prune(data)["status"]=="ok" and Series.objects.count()==4,"scheduled removes after manual apply")
+check(P._scheduled_prune()["status"]=="ok" and Series.objects.count()==4,"scheduled removes after manual apply")
 c.settings={**c.settings,"max_episodes_per_series":1}; c.save()
-check(P._scheduled_prune(data)["status"]=="error" and Series.objects.count()==4,"scheduled blocked after rule change")
+check(P._scheduled_prune()["status"]=="error" and Series.objects.count()==4,"scheduled blocked after rule change")
 for a in ("apply_schedule","schedule_status","remove_schedule"): print(run(a)["message"])
 # preview reports stubs; failed stub moves leave the database alone
 c.delete(); S["movies_exclude_name_patterns"]="Dark Shadows"; m=movie("Dark Shadows film",year=2020); generate()
@@ -153,9 +154,9 @@ MODE["redirect"]=False
 run("preview"); res=run("apply"); check(res["status"]=="ok" and Series.objects.count()==2 and Movie.objects.count()==1,res["message"])
 PluginConfig.objects.all().delete(); c=PluginConfig.objects.create(key="vod_prunarr",settings=S)
 for i in range(60): series(f"Flood {i}",6)
-out=P._scheduled_prune(data); check(out["status"]=="error" and "Safety brake" in out["message"],"brake trips")
+out=P._scheduled_prune(); check(out["status"]=="error" and "Safety brake" in out["message"],"brake trips")
 c.settings={**S,"safety_margin_percent":0}; c.save()
-check(P._scheduled_prune(data)["status"]=="ok" and Series.objects.count()==2,"brake off allows")
+check(P._scheduled_prune()["status"]=="ok" and Series.objects.count()==2,"brake off allows")
 # ---- 1.4: category / language filters, notifications
 from apps.vod.models import VODCategory, M3USeriesRelation, M3UMovieRelation
 import apps.m3u.models as m3u
@@ -183,8 +184,8 @@ check(res["status"]=="ok" and sorted(x.name for x in Series.objects.all())==["Ke
 check(len(ev)==1 and ev[0]["source"]=="vod_prunarr" and "Only Soap" in ev[0]["body"],"summary queued")
 run("apply"); check(spool()[-1]["severity"]=="warning","refusal notified")
 sent=len(spool()); PluginConfig.objects.all().delete(); PluginConfig.objects.create(key="vod_prunarr",settings={**S,"notify_mode":"scheduled"})
-P._scheduled_prune(data); check(len(spool())==sent,"quiet night sends nothing")
-series("New French",2,language="fr"); P._scheduled_prune(data); check(len(spool())==sent+1,"scheduled summary")
+P._scheduled_prune(); check(len(spool())==sent,"quiet night sends nothing")
+series("New French",2,language="fr"); P._scheduled_prune(); check(len(spool())==sent+1,"scheduled summary")
 S["notify_mode"]="off"; run("apply"); check(len(spool())==sent+1,"off sends nothing")
 # ---- 1.5: fast stub search, progress
 Movie.objects.all().delete(); Series.objects.all().delete(); VODCategory.objects.all().delete(); shutil.rmtree(f"{base}/vod"); os.makedirs(mr); os.makedirs(sr); shutil.rmtree(data); os.makedirs(data)
@@ -269,7 +270,7 @@ check("WARNING" in run("apply_schedule",schedule_cron="0 3 * * *",schedule_cutof
 check("WARNING" not in run("apply_schedule",schedule_cutoff="00:55")["message"],"default cron fine")
 S["schedule_cutoff"]=""; run("preview"); run("apply"); movie("Gone Y")
 PluginConfig.objects.all().delete(); PluginConfig.objects.create(key="vod_prunarr",settings={**S,"schedule_cutoff":"00:55"})
-oc=P._cutoff_time; P._cutoff_time=lambda *a,**k:time.time()-1; res=P._scheduled_prune(data); P._cutoff_time=oc
+oc=P._cutoff_time; P._cutoff_time=lambda *a,**k:time.time()-1; res=P._scheduled_prune(); P._cutoff_time=oc
 check(res["status"]=="error" and Movie.objects.count()==1,f"scheduled cutoff: {res['message']}")
 # ---- 1.7: ombi
 OM={"code":200,"movie":[{"title":"Asked Film","theMovieDbId":77,"approved":True,"releaseDate":"1970-05-01T00:00:00"},
@@ -352,15 +353,43 @@ flood(0,300); res=ev(); check(res["status"]=="ok" and Movie.objects.count()==0,f
 flood(0,300); ev(); flood(0,300); ev(); rt=json.load(open(f"{data}/retired.json")); check(len(rt)==300 and max(len(e["uuids"]) for e in rt)<=5,f"memory stays at {len(rt)} titles")
 flood(0,300); flood(300,374); res=ev(); check(res["status"]=="ok","74 new allowed (25% of 300)")
 flood(400,520); res=ev(); check("Safety brake" in res["message"] and Movie.objects.count()==120,res["message"])
-# ---- 1.8.2: data survives a switch between ZIP import and directory install
-root=f"{base}/_data"; shutil.rmtree(root,ignore_errors=True)
-for d_ in ("vod_prunarr","vod-prunarr"): os.makedirs(f"{root}/{d_}")
-check(P._use_data_dir(f"{root}/vod-prunarr")==f"{root}/vod-prunarr","fresh install uses its own folder")
-open(f"{root}/vod_prunarr/state.json","w").write("{}")
-check(P._use_data_dir(f"{root}/vod-prunarr")==f"{root}/vod_prunarr","directory install keeps ZIP-import data")
-open(f"{root}/vod-prunarr/state.json","w").write("{}")
-check(P._use_data_dir(f"{root}/vod-prunarr")==f"{root}/vod-prunarr","own data wins once it exists")
-check(P._use_data_dir(data)==data,"other folders untouched")
+# ---- 1.8.3: private data stays in the assigned folder; an earlier install's data is copied once
+from types import SimpleNamespace as NS
+root=f"{base}/_data"; zipd,dird=f"{root}/vod_prunarr",f"{root}/vod-prunarr"
+def put(path,text): os.makedirs(os.path.dirname(path),exist_ok=True); open(path,"w").write(text)
+def tree(d): return {os.path.relpath(os.path.join(r,f),d):open(os.path.join(r,f)).read() for r,_,fs in os.walk(d) for f in fs}
+def reset(): shutil.rmtree(root,ignore_errors=True); os.makedirs(dird)
+reset(); P._copy_earlier_data(dird,log); check(tree(dird)=={},"fresh install: nothing to copy")
+put(f"{zipd}/state.json",'{"a":1}'); put(f"{zipd}/retired.json","[]"); put(f"{zipd}/runs/removed-1.json","[1]"); put(f"{zipd}/run.lock","")
+before=tree(zipd); P._copy_earlier_data(dird,log)
+check(tree(dird)=={"state.json":'{"a":1}',"retired.json":"[]","runs/removed-1.json":"[1]"},"earlier data copied, lock left out")
+check(tree(zipd)==before,"earlier folder unchanged")
+put(f"{zipd}/state.json",'{"a":2}'); P._copy_earlier_data(dird,log); check(tree(dird)["state.json"]=='{"a":1}',"copied only once")
+put(f"{dird}/run.lock",""); os.remove(f"{dird}/state.json"); P._copy_earlier_data(dird,log); check(not os.path.exists(f"{dird}/state.json"),"a reset is not undone")
+reset(); put(f"{zipd}/state.json","{}"); real=os.replace
+def fail(a,b): raise OSError("disk full")
+os.replace=fail
+try: P._copy_earlier_data(dird,log); check(False,"failed copy stops the run")
+except P.PrunarrError: check(True,"failed copy stops the run")
+finally: os.replace=real
+P._copy_earlier_data(dird,log); check("state.json" in tree(dird),"failed copy is tried again")
+P._copy_earlier_data(data,log); check(True,"other folder names ignored")
+here=os.path.dirname(os.path.dirname(os.path.abspath(P.__file__)))
+check(_real_assigned(NS(slug="vod-prunarr",key="vod_prunarr"))==f"{here}/_data/vod-prunarr","slug names the folder")
+check(_real_assigned(NS(slug="",key="vod_prunarr"))==f"{here}/_data/vod_prunarr","key names the folder without a slug")
+import ast
+_src=open(os.path.join(os.environ["DISPATCHARR_SRC"],"apps/plugins/sandbox.py")).read(); _ns={"os":os}
+exec(compile(ast.Module([n_ for n_ in ast.parse(_src).body if getattr(n_,"name","")=="stable_plugin_data_path"],[]),"sandbox.py","exec"),_ns)
+stable_plugin_data_path=_ns["stable_plugin_data_path"]
+check(_real_assigned(NS(slug="vod-prunarr",key="vod_prunarr"))==stable_plugin_data_path("vod_prunarr",os.path.dirname(P.__file__),"vod-prunarr"),"same folder as Dispatcharr's own rule")
+# A whole switch: ZIP install approves its rules, then the plugin runs from the directory folder.
+fresh(); reset(); movie("Flood 1"); S2={**S,"schedule_cutoff":""}
+def at(d,action): return P.Plugin().run(action,{},{"settings":S2,"data_dir":d,"logger":log})
+at(zipd,"preview"); check(at(zipd,"apply")["status"]=="ok" and Movie.objects.count()==0,"ZIP install applied")
+kept=tree(zipd); movie("Flood 1"); PluginConfig.objects.all().delete(); PluginConfig.objects.create(key="vod_prunarr",slug="vod-prunarr",enabled=True,settings=S2)
+P._assigned_data_dir=lambda cfg: dird; time.sleep(1.1)  # records are named by the second
+res=P.scheduled_prune(data_dir=zipd); check(res["status"]=="ok" and Movie.objects.count()==0,f"old schedule still runs: {res['message']}")
+check(tree(zipd)==kept,"nothing written to the old folder"); check(len([f for f in tree(dird) if f.startswith("runs/")])==2,"new record in the assigned folder")
 
 shutil.rmtree(base,ignore_errors=True)
 print(f"{sum(results)} of {len(results)} checks passed")

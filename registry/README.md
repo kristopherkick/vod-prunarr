@@ -5,7 +5,7 @@ The directory downloads the release ZIP from this repository, so publish the rel
 
 1. Fork Dispatcharr/Plugins and create a branch.
 2. Copy `vod-prunarr/` into `plugins/`, giving `plugins/vod-prunarr/plugin.json` and `logo.png`.
-3. Open a pull request against `main` titled `[vod-prunarr] Add VOD Prunarr 1.8.2`. The account that opens it must be `kristopherkick`.
+3. Open a pull request against `main` titled `[vod-prunarr] Add VOD Prunarr 1.8.3`. The account that opens it must be `kristopherkick`.
 4. Use the text below as the description, then fix anything the validation comment reports.
 
 For later versions, copy the updated `plugin.json` and title it `[vod-prunarr] Bump version to X.Y.Z`.
