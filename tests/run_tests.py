@@ -62,6 +62,16 @@ r=run("preview"); print("\n".join(r["report"]))
 check(Movie.objects.count()==3 and Series.objects.count()==7,"preview changes nothing")
 check("Nothing changed" in run("apply")["message"] and Series.objects.count()==7,"dry run default")
 check(run("apply",dry_run_default=False,movies_min_year=1999)["status"]=="error","rule change invalidates preview")
+# Scheduled runs depend on the time of day. Pretend each one starts at the next 12:30 AM New York time,
+# so the tests give the same result whenever they run.
+from datetime import datetime as _DT, timedelta as _TD
+from zoneinfo import ZoneInfo as _ZI
+_real_cutoff_time=P._cutoff_time
+def _cutoff_from_1230(settings, now=None, refresh=False):
+    if now is None:
+        now=_DT.now(_ZI("America/New_York")).replace(hour=0,minute=30,second=0,microsecond=0)+_TD(days=1)
+    return _real_cutoff_time(settings, now, refresh)
+P._cutoff_time=_cutoff_from_1230
 check(P._scheduled_prune is not None,"task fn")
 x=movie("Ancient",year=1901)
 check(run("apply",dry_run_default=False)["status"]=="error","refused when unpreviewed title appears")

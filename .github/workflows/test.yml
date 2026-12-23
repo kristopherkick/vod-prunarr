@@ -13,17 +13,17 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           repository: Dispatcharr/Dispatcharr
           ref: v0.35.0
           path: .deps/Dispatcharr
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: R3XCHRIS/VOD2MLIB
           path: .deps/VOD2MLIB
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - run: pip install django celery django-celery-beat
